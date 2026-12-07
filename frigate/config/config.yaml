@@ -1,113 +1,199 @@
 mqtt:
-  enabled: False
-
+  enabled: false
 tls:
-  enabled: False
-
+  enabled: false
+detectors:
+  ov:
+    type: openvino
+    device: GPU
 ffmpeg:
-  hwaccel_args: preset-nvidia
-
+  hwaccel_args: preset-intel-qsv-h264
+audio:
+  enabled: false
+model:
+  model_type: yolo-generic
+  width: 320
+  height: 320
+  input_tensor: nchw
+  input_dtype: float
+  path: /config/model_cache/yolov9/yolov9-t-320.onnx
+  labelmap_path: /labelmap/coco-80.txt
 notifications:
-  enabled: False
-  email: "admin@example.com"
+  enabled: false
+  email: frigate-notify@example.invalid
   cooldown: 0
-
+auth:
+  reset_admin_password: false
 face_recognition:
-  enabled: True
-
+  enabled: true
+  model_size: large
 lpr:
-  enabled: True
-
-timestamp_style:
-  position: "tl"
-  format: "%m/%d/%Y %H:%M:%S"
-  color:
-    red: 255
-    green: 255
-    blue: 255
-  thickness: 2
-  effect: solid
-
+  enabled: true
 record:
-  enabled: True
-  retain:
-    days: 7
-    mode: motion
+  enabled: true
   alerts:
     retain:
       days: 30
   detections:
     retain:
       days: 30
-
+  continuous:
+    days: 0
+  motion:
+    days: 7
 snapshots:
-  enabled: True
+  enabled: true
   retain:
     default: 30
-
 go2rtc:
   streams:
-    test1:
-      - ffmpeg:rtsp://admin:pass@192.168.178.105:554/Streaming/channels/101
-    test1-sub:
-      - ffmpeg:rtsp://admin:pass@192.168.178.105:554/Streaming/channels/102
-    test1:
-      - ffmpeg:rtsp://admin:pass@192.168.178.111:554/0
-    test1-sub:
-      - ffmpeg:rtsp://admin:pass@192.168.178.111:554/1
+    eingang:
+      - ffmpeg:{FRIGATE_EINGANG_LIVE_MAIN_URL}
+    eingang-sub:
+      - ffmpeg:{FRIGATE_EINGANG_LIVE_SUB_URL}
+    kasse:
+      - ffmpeg:{FRIGATE_KASSE_LIVE_MAIN_URL}
+    kasse-sub:
+      - ffmpeg:{FRIGATE_KASSE_LIVE_SUB_URL}
+    werkstatt:
+      - ffmpeg:{FRIGATE_WERKSTATT_LIVE_MAIN_URL}
+    werkstatt-sub:
+      - ffmpeg:{FRIGATE_WERKSTATT_LIVE_SUB_URL}
+    tresor:
+      - ffmpeg:{FRIGATE_TRESOR_LIVE_MAIN_URL}
+    tresor-sub:
+      - ffmpeg:{FRIGATE_TRESOR_LIVE_SUB_URL}
+    tuer:
+      - ffmpeg:{FRIGATE_TUER_LIVE_MAIN_URL}#media=video#timeout=30#backchannel=0
+    tuer-sub:
+      - ffmpeg:{FRIGATE_TUER_LIVE_SUB_URL}#media=video#timeout=30#backchannel=0
 cameras:
-### TESTS
-  test1:
-    enabled: True
+  eingang:
+    enabled: true
     ffmpeg:
       inputs:
-        - path:
-            rtsp://admin:pass@192.168.178.105:554/Streaming/channels/101
+        - path: '{FRIGATE_EINGANG_MAIN_URL}'
           roles:
             - record
-        - path:
-            rtsp://admin:pass@192.168.178.105:554/Streaming/channels/102
+            - detect
+    motion:
+      threshold: 40
+      contour_area: 20
+      improve_contrast: true
+    record:
+      enabled: true
+    detect:
+      enabled: true
+      width: 1920
+      height: 1080
+      fps: 5
+    objects:
+      track:
+        - person
+        - car
+    face_recognition:
+      enabled: true
+  kasse:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: '{FRIGATE_KASSE_MAIN_URL}'
+          roles:
+            - record
+        - path: '{FRIGATE_KASSE_SUB_URL}'
           roles:
             - detect
     motion:
       threshold: 40
       contour_area: 20
-      improve_contrast: True
+      improve_contrast: true
+      mask:
+        motion_mask_1:
+          friendly_name: Motion Mask 1
+          enabled: true
+          coordinates: 0.378,0.549,0.319,0.542,0.303,0.728,0.32,0.815,0.343,0.877,0.388,0.904,0.448,0.928,0.481,0.841,0.467,0.716,0.428,0.581,0.386,0.553
     record:
-      enabled: True
+      enabled: true
     detect:
-      enabled: True
+      enabled: true
     objects:
       track:
         - person
         - car
-        - dog
-        - cat
-  test2:
-    enabled: True
+      filters:
+        person: {}
+    face_recognition:
+      enabled: false
+  werkstatt:
+    enabled: true
     ffmpeg:
       inputs:
-        - path:
-            rtsp://admin:pass@192.168.178.111:554/0
+        - path: '{FRIGATE_WERKSTATT_MAIN_URL}'
           roles:
             - record
-        - path:
-            - ffmpeg:rtsp://admin:pass@192.168.178.111:554/1
+        - path: '{FRIGATE_WERKSTATT_SUB_URL}'
           roles:
             - detect
     motion:
       threshold: 40
       contour_area: 20
-      improve_contrast: True
+      improve_contrast: true
     record:
-      enabled: True
+      enabled: true
     detect:
-      enabled: True
+      enabled: true
     objects:
       track:
         - person
         - car
-        - dog
-        - cat
-
-version: 0.16-0
+    face_recognition:
+      enabled: false
+  tresor:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: '{FRIGATE_TRESOR_MAIN_URL}'
+          roles:
+            - record
+        - path: '{FRIGATE_TRESOR_SUB_URL}'
+          roles:
+            - detect
+    motion:
+      threshold: 40
+      contour_area: 20
+      improve_contrast: true
+    record:
+      enabled: true
+    detect:
+      enabled: true
+    objects:
+      track:
+        - person
+        - car
+    face_recognition:
+      enabled: false
+  tuer:
+    enabled: true
+    ffmpeg:
+      inputs:
+        - path: '{FRIGATE_TUER_MAIN_URL}'
+          roles:
+            - record
+        - path: '{FRIGATE_TUER_SUB_URL}'
+          roles:
+            - detect
+    motion:
+      threshold: 40
+      contour_area: 20
+      improve_contrast: true
+    record:
+      enabled: true
+    detect:
+      enabled: true
+    objects:
+      track:
+        - person
+        - car
+    face_recognition:
+      enabled: false
+version: 0.18-0

@@ -1,52 +1,67 @@
 services:
-  frigate:
-    container_name: frigate
-    privileged: true # this may not be necessary for all setups
+  traefik:
+    image: traefik:v2.11
+    container_name: traefik
     restart: unless-stopped
-    stop_grace_period: 30s # allow enough time to shut down the various services
-    image: ghcr.io/blakeblackshear/frigate:stable-tensorrt
-    shm_size: "512mb" # update for your cameras based on calculation above
-    deploy:    # <------------- Add this section
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: 1 # number of GPUs
-              capabilities: [gpu]
+    environment:
+      CF_DNS_API_TOKEN: ${CF_DNS_API_TOKEN}
+    command:
+      - --log.level=DEBUG
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge=true
+      - --certificatesresolvers.letsencrypt.acme.dnschallenge.provider=cloudflare
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/acme.json:/letsencrypt/acme.json
+    networks:
+      - proxy
+  frigate:
+    env_file: ./frigate.env
+    container_name: frigate
+    image: ghcr.io/blakeblackshear/frigate:stable
+    privileged: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    shm_size: 512mb
+    cap_add:
+      - CAP_PERFMON
     devices:
-      - /dev/bus/usb:/dev/bus/usb # Passes the USB Coral, needs to be modified for other versions
-      - /dev/apex_0:/dev/apex_0 # Passes a PCIe Coral, follow driver instructions here https://coral.ai/docs/m2/get-started/#2a-on-linux
-      - /dev/video11:/dev/video11 # For Raspberry Pi 4B
-      - /dev/dri/renderD128:/dev/dri/renderD128 # For intel hwaccel, needs to be updated for your hardware
+      - /dev/bus/usb:/dev/bus/usb
+      - /dev/apex_0:/dev/apex_0
+      - /dev/video11:/dev/video11
+      - /dev/dri/renderD128:/dev/dri/renderD128
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - ./frigate/config:/config
       - ./frigate/storage:/media/frigate
-      - type: tmpfs # Optional: 1GB of memory, reduces SSD/SD Card wear
+      - type: tmpfs
         target: /tmp/cache
         tmpfs:
           size: 1000000000
     ports:
-      - "8971:8971"
-      # - "5000:5000" # Internal unauthenticated access. Expose carefully.
-      - "8554:8554" # RTSP feeds
-      - "8555:8555/tcp" # WebRTC over tcp
-      - "8555:8555/udp" # WebRTC over udp
-
-  nginx:
-    image: jonasal/nginx-certbot:latest
-    restart: unless-stopped
-    environment:
-      - CERTBOT_EMAIL
-    env_file:
-      - path : ./nginx-certbot.env
-        required: true
-    ports:
-      - 80:80
-      - 443:443
-    volumes:                                    # Storage can be either a
-      - nginx_secrets:/etc/letsencrypt          # Docker managed volume (see list at the bottom)
-      - ./data/nginx:/etc/nginx/user_conf.d    # or a host mount with a relative or full path.
-
-volumes:
-  nginx_secrets:
+      - 8971:8971
+      - 8554:8554
+      - 8555:8555/tcp
+      - 8555:8555/udp
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.frigate.rule=Host(`${FRIGATE_HOST}`)
+      - traefik.http.routers.frigate.entrypoints=websecure
+      - traefik.http.routers.frigate.tls=true
+      - traefik.http.routers.frigate.tls.certresolver=letsencrypt
+      - traefik.http.routers.frigate.middlewares=frigate-auth
+      - traefik.http.middlewares.frigate-auth.basicauth.users=${FRIGATE_BASIC_AUTH_USERS}
+      - traefik.http.services.frigate.loadbalancer.server.port=8971
+    networks:
+      - proxy
+networks:
+  proxy:
+    external: false

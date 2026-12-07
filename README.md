@@ -1,65 +1,30 @@
-# Frigate with Nginx Reverse Proxy and Automatic Let's Encrypt Certificates
+# Frigate with Traefik, Cloudflare DNS and OpenVINO
 
-This project provides a **Docker Compose setup** to run [Frigate](https://docs.frigate.video/) behind an **Nginx reverse proxy** using the [docker-nginx-certbot](https://github.com/JonasAlfredsson/docker-nginx-certbot) container.  
-It automatically generates and renews **Let's Encrypt TLS certificates** via HTTP challenge.
+This Compose setup runs Frigate 0.18 behind Traefik, which handles HTTPS with Let's Encrypt and the Cloudflare DNS challenge. Frigate uses the Intel GPU for object detection.
 
----
+## Setup
 
-## Requirements
+On a Linux host with Docker Compose, copy the example files and fill in the local values.
 
-- A valid **domain name** with an **A record** pointing to the public IPv4 address of your server
-- Public IPv4 address (reachable from the internet)
-- Port **80** must be open for the HTTP challenge
-
-More details: [good_to_know.md](https://github.com/JonasAlfredsson/docker-nginx-certbot/blob/master/docs/good_to_know.md)
-
----
-
-## Configuration
-
-Before starting the stack, adjust the following files:
-
-### 1. `nginx-certbot.env`
-
-```env
-CERTBOT_EMAIL=your@email.com
+```sh
+cp .env.example .env
+cp frigate.env.example frigate.env
+chmod 600 .env frigate.env
+mkdir -p traefik frigate/config/model_cache/yolov9 frigate/storage
+touch traefik/acme.json
+chmod 600 traefik/acme.json
 ```
 
-- Replace with your valid email address (used by Let's Encrypt for certificate notifications).
+- In `.env`, set the Frigate hostname, ACME email, Cloudflare DNS API token and Traefik Basic Auth entry. Generate the entry with `htpasswd -nB your-user` and keep it single-quoted in the file.
+- In `frigate.env`, set the RTSP URLs with the camera credentials. Variables with `_LIVE_` are the go2rtc sources. The other URLs are used directly by Frigate for recording and detection. Percent-encode reserved characters in RTSP credentials.
+- Place the YOLOv9-t ONNX export for 320 by 320 input at `frigate/config/model_cache/yolov9/yolov9-t-320.onnx`. See [Frigate's OpenVINO model setup](https://docs.frigate.video/configuration/object_detectors/#openvino-detector).
+- Check the device mappings in `docker-compose.yaml` against your host. This deployment uses `/dev/dri/renderD128` for Intel acceleration and has additional USB, Coral and video device mappings.
 
----
-
-### 2. `nginx/nginx.conf`
-
-```nginx
-server_name example.domain.com;
-
-ssl_certificate         /etc/letsencrypt/live/example.domain.com/fullchain.pem;
-ssl_certificate_key     /etc/letsencrypt/live/example.domain.com/privkey.pem;
-ssl_trusted_certificate /etc/letsencrypt/live/example.domain.com/chain.pem;
+```sh
+docker compose config --quiet
+docker compose up -d
 ```
 
-- Replace `example.domain.com` with your own **DNS A record**.
+The `eingang` camera uses its main stream for recording and detection. Frigate processes detection at 1920 by 1080 and 5 FPS. ArcFace is enabled for `eingang` only. Frigate downloads the face models as needed.
 
----
-
-## Usage
-
-After adjusting the configuration files, start the containers with:
-
-```bash
-docker compose up
-```
-
-- The reverse proxy and Frigate will start.  
-- A valid Let's Encrypt certificate will be generated automatically.  
-- You can then access Frigate securely via your configured domain.
-
----
-
-## Good to Know
-
-- TLS is **disabled inside Frigate itself** because TLS termination happens at the reverse proxy.  
-  More details: [Frigate reverse proxy guide](https://docs.frigate.video/guides/reverse_proxy/).
-
----
+The two local environment files, ACME certificate state, recordings, model downloads, backups and Frigate's database are excluded from Git.
