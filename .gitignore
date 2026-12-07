@@ -1,0 +1,11 @@
+/.env
+/.env.*
+!/.env.example
+/frigate.env
+/frigate.env.*
+!/frigate.env.example
+/traefik/acme.json
+/frigate/storage/
+/frigate/config/*
+!/frigate/config/config.yaml
+*.bk
